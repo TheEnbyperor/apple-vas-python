@@ -1,0 +1,2 @@
+class VASException(Exception):
+    pass
