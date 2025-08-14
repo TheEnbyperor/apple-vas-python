@@ -20,16 +20,17 @@ class VASResult:
 
 
 class Client:
-    def __init__(self, terminal: apdu.Terminal, terminal_config: config.AppleTerminalConfig):
+    def __init__(self, terminal: apdu.Terminal, terminal_config: config.AppleTerminalConfig, fci_data: commands.AppleFCI):
         self.terminal = terminal
         self.terminal_config = terminal_config
+        self.fci = fci_data
 
-    def do_exchange(self, fci_data: commands.AppleFCI):
-        if fci_data.version != (1, 0):
-            raise VASException(f"Unsupported VAS version: {fci_data.version}")
-        if not fci_data.capabilities.vas_supported:
+    def do_exchange(self, ):
+        if self.fci.version != (1, 0):
+            raise VASException(f"Unsupported VAS version: {self.fci.version}")
+        if not self.fci.capabilities.vas_supported:
             raise VASException("VAS not supported by device")
-        if not fci_data.capabilities.vas_enabled:
+        if not self.fci.capabilities.vas_enabled:
             raise VASException("VAS not enabled on device")
 
         for res in self.get_data():

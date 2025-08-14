@@ -3,6 +3,8 @@ import logging
 import traceback
 import nfc.clf.pn53x
 import nfc.tag.tt4
+import vas.apple.client
+import vas.google.client
 import vas.apple.crypto
 import vas.config
 import vas.apdu
@@ -36,7 +38,8 @@ apple_terminal_config = vas.config.AppleTerminalConfig(
 )
 # with open("TEST_PRIVATE.key.pem", "r") as f:
 #     google_terminal_config = vas.config.GoogleTerminalConfig.load_private_key(
-#         collector_id=12345678,
+#         # collector_id=12345678,
+#         collector_id=20180608,
 #         key_version=1,
 #         key_pem=f.read(),
 #     )
@@ -64,7 +67,24 @@ def run_vas(tag):
             google_config=google_terminal_config,
         )
         try:
-            print(list(vas_client.do_exchange()))
+            client = vas_client.get_client()
+            if isinstance(client, vas.apple.client.Client):
+                print(list(client.do_exchange()))
+            elif isinstance(client, vas.google.client.Client):
+                resp = client.do_exchange()
+                print(resp)
+                if resp.result == vas.google.client.SmartTapResultType.Success:
+                    service = next(filter(lambda o: (
+                        o.issuer_id.issuer_type == vas.google.data.IssuerType.Merchant and
+                        o.issuer_id.issuer_id == google_terminal_config.collector_id
+                    ), resp.values), None)
+                    objects = service.objects if service else []
+                    client.push_data(service_status=[vas.google.data.ServiceStatus(
+                        object_id=objects[0].object_id if objects else b"\x00",
+                        usage=vas.google.data.ServiceUsage(
+                            usage_type=vas.google.data.ServiceUsageType.Success,
+                        ),
+                    )])
         except vas.VASException:
             traceback.print_exc()
         tag.clf.device.chipset.command(0x52, b"\x00", 0.5)
@@ -84,7 +104,7 @@ def main(path):
         )
         if not target:
             tries = min(0, tries - 1)
-            time.sleep(0.2)
+            time.sleep(0.1)
             continue
 
         if tries > 0:

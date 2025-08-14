@@ -263,7 +263,10 @@ class ObjectID(ndef.record.GlobalRecord):
     object_id: bytes
 
     def _encode_payload(self):
-        raise NotImplementedError()
+        return bytes([
+            0x04,
+            *self.object_id
+        ])
 
     @classmethod
     def _decode_payload(cls, octets, errors):
@@ -672,6 +675,152 @@ class GenericPrivate(BasePass):
 
 
 @dataclasses.dataclass
+class ServiceValue(ndef.record.GlobalRecord):
+    _type = 'urn:nfc:ext:asv'
+
+    issuer_id: IssuerID
+    objects: typing.List[typing.Union[Customer, EventTicket, Offer, LoyaltyCard, Transit, Flight, Generic, GenericPrivate]]
+
+    def _encode_payload(self):
+        raise NotImplementedError()
+
+    @classmethod
+    def _decode_payload(cls, octets, errors):
+        elms = list(ndef.message_decoder(octets))
+        if len(elms) < 2:
+            raise cls._decode_error("Invalid number of elements")
+        issuer = elms[0]
+        if not isinstance(issuer, IssuerID):
+            raise cls._decode_error("Unexpected record type: {}", type(issuer))
+        return cls(
+            issuer_id=issuer,
+            objects=elms[1:],
+        )
+
+class ServiceUsageType(enum.Enum):
+    Unspecified = 0
+    Success = 1
+    InvalidFormat = 2
+    InvalidValue = 3
+
+
+class ServiceUsageTitle(Text):
+    _name = 'sut'
+
+
+class ServiceUsageDescription(ndef.UriRecord):
+    _name = 'sud'
+
+
+@dataclasses.dataclass
+class ServiceUsage(ndef.record.GlobalRecord):
+    _type = 'urn:nfc:ext:sug'
+
+    usage_type: ServiceUsageType
+    title: typing.Optional[str] = None
+    description: typing.Optional[str] = None
+
+    def _encode_payload(self):
+        return bytes([
+            self.usage_type.value,
+            *(b"".join(ndef.message_encoder([
+                *([ServiceUsageTitle(self.title)] if self.title else []),
+                *([ServiceUsageDescription(self.description)] if self.description else []),
+            ])) if self.title or self.description else b"")
+        ])
+
+    @classmethod
+    def _decode_payload(cls, octets, errors):
+        raise NotImplementedError()
+
+
+class ServiceUpdateType(enum.Enum):
+    NoOperation = 0
+    RemoveServiceObject = 1
+    SetBalance = 2
+    AddBalance = 3
+    SubjectBalance = 4
+    Free = 5
+
+
+@dataclasses.dataclass
+class ServiceUpdate(ndef.record.GlobalRecord):
+    _type = 'urn:nfc:ext:sup'
+
+    update_type: ServiceUpdateType
+
+    def _encode_payload(self):
+        return bytes([
+            self.update_type.value,
+        ])
+
+    @classmethod
+    def _decode_payload(cls, octets, errors):
+        raise NotImplementedError()
+
+
+@dataclasses.dataclass
+class ServiceStatus(ndef.record.GlobalRecord):
+    _type = 'urn:nfc:ext:ssr'
+
+    object_id: bytes
+    usage: typing.Optional[ServiceUsage] = None
+    update: typing.Optional[ServiceUpdate] = None
+
+    def _encode_payload(self):
+        return bytes([
+            *b"".join(ndef.message_encoder([
+                ObjectID(self.object_id),
+                *([self.usage] if self.usage else []),
+                *([self.update] if self.update else []),
+            ]))
+        ])
+
+    @classmethod
+    def _decode_payload(cls, octets, errors):
+        raise NotImplementedError()
+
+
+class NewServiceType(enum.Enum):
+    Unspecified = 0
+    Pass = 1
+    Receipt = 2
+    Survey = 3
+    Goods = 4
+    Signup = 5
+
+
+class NewServiceTitle(Text):
+    _name = 'nst'
+
+
+class NewServiceUri(ndef.UriRecord):
+    _name = 'nsu'
+
+
+@dataclasses.dataclass
+class NewService(ndef.record.GlobalRecord):
+    _type = 'urn:nfc:ext:nsr'
+
+    service_type: NewServiceType
+    title: str
+    url: str
+
+    def _encode_payload(self):
+        return bytes([
+            self.service_type.value,
+            *b"".join(ndef.message_encoder([
+                NewServiceTitle(self.title),
+                NewServiceUri(self.url),
+            ]))
+        ])
+
+    @classmethod
+    def _decode_payload(cls, octets, errors):
+        raise NotImplementedError()
+
+
+@dataclasses.dataclass
 class NegotiateSecureChannelRequest(ndef.record.GlobalRecord):
     _type = 'urn:nfc:ext:ngr'
 
@@ -774,11 +923,36 @@ class ServiceResponse(ndef.record.GlobalRecord):
 
 
 @dataclasses.dataclass
-class ServiceValue(ndef.record.GlobalRecord):
-    _type = 'urn:nfc:ext:asv'
+class PushServiceRequest(ndef.record.GlobalRecord):
+    _type = 'urn:nfc:ext:spr'
 
-    issuer_id: IssuerID
-    objects: typing.List[typing.Union[Customer, EventTicket, Offer, LoyaltyCard, Transit, Flight, Generic, GenericPrivate]]
+    version: int
+    session: Session
+    terminal_capabilities: POSCapabilities
+    service_status: typing.List[ServiceStatus] = dataclasses.field(default_factory=list)
+    new_service: typing.List[NewService] = dataclasses.field(default_factory=list)
+
+    def _encode_payload(self):
+        return bytes([
+            *self.version.to_bytes(2, "big"),
+            *b"".join(ndef.message_encoder([
+                self.session,
+                self.terminal_capabilities,
+                *self.service_status,
+                *self.new_service,
+            ]))
+        ])
+
+    @classmethod
+    def _decode_payload(cls, octets, errors):
+        raise NotImplementedError()
+
+
+@dataclasses.dataclass
+class PushServiceResponse(ndef.record.GlobalRecord):
+    _type = 'urn:nfc:ext:psr'
+
+    session: Session
 
     def _encode_payload(self):
         raise NotImplementedError()
@@ -786,14 +960,13 @@ class ServiceValue(ndef.record.GlobalRecord):
     @classmethod
     def _decode_payload(cls, octets, errors):
         elms = list(ndef.message_decoder(octets))
-        if len(elms) < 2:
+        if len(elms) != 1:
             raise cls._decode_error("Invalid number of elements")
-        issuer = elms[0]
-        if not isinstance(issuer, IssuerID):
-            raise cls._decode_error("Unexpected record type: {}", type(issuer))
+        session = elms[0]
+        if not isinstance(session, Session):
+            raise cls._decode_error("Unexpected record type: {}", type(session))
         return cls(
-            issuer_id=issuer,
-            objects=elms[1:],
+            session=session,
         )
 
 
@@ -840,9 +1013,13 @@ ndef.Record.register_type(Transit)
 ndef.Record.register_type(Flight)
 ndef.Record.register_type(Generic)
 ndef.Record.register_type(GenericPrivate)
+ndef.Record.register_type(ServiceValue)
+ndef.Record.register_type(ServiceStatus)
+ndef.Record.register_type(NewService)
 ndef.Record.register_type(NegotiateSecureChannelRequest)
 ndef.Record.register_type(NegotiateSecureChannelResponse)
 ndef.Record.register_type(ServiceRequest)
 ndef.Record.register_type(ServiceResponse)
-ndef.Record.register_type(ServiceValue)
+ndef.Record.register_type(PushServiceRequest)
+ndef.Record.register_type(PushServiceResponse)
 ndef.Record.register_type(MobileDeviceNonce)

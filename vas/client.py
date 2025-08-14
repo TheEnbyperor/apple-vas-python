@@ -11,7 +11,7 @@ class VASClient:
         self.apple_config = apple_config
         self.google_config = google_config
 
-    def do_exchange(self):
+    def get_client(self):
         res = self.terminal.transmit(apdu.RequestAPDU(
             instruction_class=0x00, instruction=0xA4, p1=0x04, p2=0x00,
             data=b"OSE.VAS.01", expected_response_length=256
@@ -24,9 +24,6 @@ class VASClient:
             raise VASException("Failed to parse select response") from e
 
         if isinstance(fci_data, apple.commands.AppleFCI):
-            client = apple.client.Client(self.terminal, self.apple_config)
-            return client.do_exchange(fci_data)
+            return apple.client.Client(self.terminal, self.apple_config, fci_data)
         elif isinstance(fci_data, google.data.GoogleFCI):
-            client = google.client.Client(self.terminal, self.google_config)
-            return client.do_exchange(fci_data)
-
+            return google.client.Client(self.terminal, self.google_config, fci_data)
