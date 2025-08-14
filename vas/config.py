@@ -2,13 +2,17 @@ import dataclasses
 import enum
 import typing
 import hashlib
-from . import crypto, ecp
+import cryptography.hazmat.primitives.asymmetric.ec
+import cryptography.hazmat.primitives.serialization
+from .apple import crypto, ecp
 
-class Mode(enum.Enum):
+
+class AppleMode(enum.Enum):
     UrlOnly = 0
     FullVas = 1
 
-class TerminalCapabilities(enum.Enum):
+
+class AppleTerminalCapabilities(enum.Enum):
     VasOrEmv = 0
     VasAndEmv = 1
     VasOnly = 2
@@ -18,8 +22,9 @@ class TerminalCapabilities(enum.Enum):
     def ecp(self) -> ecp.Version1ECP:
         return ecp.Version1ECP(bytes([0, 0, int(self.value)]))
 
+
 @dataclasses.dataclass
-class PassConfig:
+class ApplePassConfig:
     pass_id: str
     merchant_url: typing.Optional[str]
     key_store: "crypto.KeyStore"
@@ -35,8 +40,24 @@ class PassConfig:
     def pass_hash(self):
         return self.__pash_hash
 
+
 @dataclasses.dataclass
-class TerminalConfig:
-    mode: Mode
-    capabilities: TerminalCapabilities
-    passes: typing.List[PassConfig]
+class AppleTerminalConfig:
+    mode: AppleMode
+    capabilities: AppleTerminalCapabilities
+    passes: typing.List[ApplePassConfig]
+
+
+@dataclasses.dataclass
+class GoogleTerminalConfig:
+    collector_id: int
+    key_version: int
+    private_key: cryptography.hazmat.primitives.asymmetric.ec.EllipticCurvePrivateKey
+
+    @classmethod
+    def load_private_key(cls, collector_id: int, key_version: int, key_pem: str):
+        return cls(
+            collector_id=collector_id,
+            key_version=key_version,
+            private_key=cryptography.hazmat.primitives.serialization.load_pem_private_key(key_pem.encode(), password=None)
+        )

@@ -8,7 +8,7 @@ from cryptography.hazmat.primitives.asymmetric.ec import EllipticCurvePublicKey,
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.x963kdf import X963KDF
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
-from . import config, VASException
+from .. import config, VASException
 
 
 class KeyStore:
@@ -41,7 +41,7 @@ class VASCryptogram:
         )
 
     @staticmethod
-    def _create_shared_data(version: int, pass_config: config.PassConfig) -> bytes:
+    def _create_shared_data(version: int, pass_config: "config.ApplePassConfig") -> bytes:
         if version == 1:
             return b"ApplePay encrypted VAS data"
         elif version == 2:
@@ -55,7 +55,7 @@ class VASCryptogram:
             raise NotImplementedError(f"Unsupported VAS cryptography version: {version}")
 
     @staticmethod
-    def _create_additional_authentication_data(version: int, pass_config: config.PassConfig) -> bytes:
+    def _create_additional_authentication_data(version: int, pass_config: "config.ApplePassConfig") -> bytes:
         if version == 1:
             return pass_config.pass_hash
         elif version == 2:
@@ -63,7 +63,7 @@ class VASCryptogram:
         else:
             raise NotImplementedError(f"Unsupported VAS cryptography version: {version}")
 
-    def decrypt(self, pass_config: config.PassConfig) -> "DeviceData":
+    def decrypt(self, pass_config: "config.ApplePassConfig") -> "DeviceData":
         if self.device_key_id not in pass_config.key_store.keys:
             raise VASException("Key not present")
 

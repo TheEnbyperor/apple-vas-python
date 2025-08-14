@@ -1,7 +1,8 @@
-import typing
 import dataclasses
+import typing
 import ber_tlv.tlv
-from . import config, crypto
+from .. import config
+from . import crypto
 
 class DeviceCapabilities:
     _caps: bytes
@@ -22,52 +23,18 @@ class DeviceCapabilities:
 
 
 @dataclasses.dataclass
-class FCI:
-    implementation: bytes
+class AppleFCI:
     version: typing.Tuple[int, int]
     nonce: bytes
     capabilities: DeviceCapabilities
 
-    @classmethod
-    def parse(cls, data: bytes) -> "FCI":
-        try:
-            data = ber_tlv.tlv.Tlv.parse(data)
-        except Exception as e:
-            raise ValueError("Failed to parse FCI") from e
 
-        fci = next(filter(lambda t: t[0] == 0x6F, data), None)
-        if not fci:
-            raise ValueError("Not an FCI")
-        fci = fci[1]
-
-        implementation = next(filter(lambda t: t[0] == 0x50, fci), None)
-        version = next(filter(lambda t: t[0] == 0x9F21, fci), None)
-        caps = next(filter(lambda t: t[0] == 0x9F23, fci), None)
-        nonce = next(filter(lambda t: t[0] == 0x9F24, fci), None)
-        if not implementation:
-            raise ValueError("Invalid FCI - implementation ID not present")
-        if not version:
-            raise ValueError("Invalid FCI - version not present")
-        if not caps:
-            raise ValueError("Invalid FCI - capabilities not present")
-        if not nonce:
-            raise ValueError("Invalid FCI - nonce not present")
-
-        if len(version) != 2:
-            raise ValueError("Invalid FCI - invalid version")
-
-        return cls(
-            implementation=implementation[1],
-            version=(version[1][0], version[1][1]),
-            nonce=nonce[1],
-            capabilities=DeviceCapabilities(caps[1]),
-        )
 
 @dataclasses.dataclass
 class GetDataCommand:
     version: typing.Tuple[int, int]
     pass_hash: bytes
-    capabilities: config.TerminalCapabilities
+    capabilities: config.AppleTerminalCapabilities
     final_command: bool
     merchant_url: typing.Optional[str]
 
